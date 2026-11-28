@@ -21,7 +21,7 @@ const REVIEW_FREEZE = Object.freeze({
   minor_repair_policy: MINOR_POLICY.id,
   sites: SITES.map(site => ({ id: site.id, name: site.name, url: site.url })),
   automated_site_repairs: "exact redirect aliases only when redirects-v1 is preapproved",
-  automated_repair_merges: "disabled",
+  automated_repair_merges: "exact redirect aliases only after unchanged-diff and passing-check gates",
   audits_and_indexing: "enabled"
 });
 

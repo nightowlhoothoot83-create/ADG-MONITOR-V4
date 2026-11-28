@@ -58,7 +58,7 @@ async function evidence(site,alias){
   if([301,302,307,308].includes(source.status)&&location&&new URL(location,site.url+alias.source).href===target)return false;
   return [200,404,410].includes(source.status);
 }
-export async function latestMinorRepairs(env){return await env.MONITOR_KV?.get(REPORT_KEY,'json')||{status:'not_scanned',policy:MINOR_POLICY,results:[]}}
+export async function latestMinorRepairs(env){return await env.MONITOR_KV?.get(REPORT_KEY,'json')||{status:'not_scanned',policy:MINOR_POLICY,preapproved:env.MINOR_REPAIRS_PREAPPROVED===MINOR_POLICY.id,results:[]}}
 async function saveReport(env,result){
   const prior=await latestMinorRepairs(env);
   const report={policy:MINOR_POLICY,preapproved:env.MINOR_REPAIRS_PREAPPROVED===MINOR_POLICY.id,run_at:new Date().toISOString(),results:[...(prior.results||[]).filter(r=>r.site!==result.site),result]};
