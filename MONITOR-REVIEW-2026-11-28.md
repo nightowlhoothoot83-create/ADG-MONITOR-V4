@@ -20,3 +20,12 @@ Each proposal has a GitHub PR and stored exact content hash. Automatic merge req
 Unit tests cover truthful baseline status, complete signed page inventories, stale checks, bounded scans, strict URL/diff restrictions, failed/pending/missing CI, unauthenticated execution, recorded proposal hashes, changed-base refusal, exact merge and post-deployment verification. Syntax checks include the unchanged SaaS modules. Live contracts crawl all sitemap pages and internal HTML targets.
 
 Monitor diagnostics describe technical observations, not a Google approval decision. AdSense account rejection details and Privacy & Messaging settings require account verification separately.
+
+## Final production and account observations
+
+- All 133 sitemap pages have complete clean current quality coverage: MyCalcTools 58, MyCalendarTools 54, Wheel Name Picker 21. Live site contracts passed, including 138 unique internal HTML targets.
+- Fresh full page/asset baselines were saved after review. Production runtime checks matched all three baselines, with zero attention flags and zero confirmed regressions. The three redirect-only scans returned no changes.
+- All 36 monitor tests passed; GitHub validation passed before merging PRs 53 and 54. Worker and cron deployment succeeded, preserving all existing secrets and KV bindings.
+- AdSense account inspection confirmed exactly these three domains. Each still shows its previous Low-value content rejection and Ads.txt Not found label. Site ownership verification shows the correct publisher identity. All three live ads.txt files return plain text with the exact required entry. The site-detail screen did not expose a Check for updates button.
+- Privacy and messaging lists a separate published European regulations message assigned to each of the three domains. This verifies account publication, not delivery from every visitor location.
+- Review was not requested in AdSense. Google's evaluation of unique value, sustained user interest and approval remains independent of the monitor checks.
