@@ -33,13 +33,14 @@ function qualitySection(report) {
   const cards = sites.map(site => {
     const bad = site.status === "needs_attention";
     const monitorError = site.status === "monitor_error";
-    const tone = bad ? "error" : monitorError ? "waiting" : "healthy";
-    const label = bad ? "Needs attention" : monitorError ? "Monitor error" : "Clean";
+    const incomplete = !site.full_recent_coverage;
+    const tone = bad ? "error" : monitorError || incomplete ? "waiting" : "healthy";
+    const label = bad ? "Needs attention" : monitorError ? "Monitor error" : incomplete ? "Scan incomplete" : "Checked pages clean";
     const metrics = monitorError ? "" : `<div class="metrics">
       <span>Recent pages <b>${site.known_recent_count || 0}/${site.discovered_count || 0}</b></span>
       <span>Legacy links <b>${(site.legacy_internal_link_count || 0) + (site.shared_source_legacy_reference_count || 0)}</b></span>
       <span>Generic copy <b>${site.generic_content_pattern_count || 0}</b></span>
-      <span>Missing unique info <b>${site.missing_unique_content_count || 0}</b></span>
+      <span>Info marker missing <b>${site.missing_unique_content_count || 0}</b></span>
     </div>`;
     const issues = [];
     if (site.error) issues.push(site.error);

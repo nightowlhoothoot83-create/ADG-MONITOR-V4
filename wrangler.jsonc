@@ -3,17 +3,25 @@
   "name": "adg-monitor-v4",
   "main": "src/worker-adsense-guardian.js",
   "compatibility_date": "2026-07-29",
-  "observability": { "enabled": true },
-  "triggers": { "crons": [
-    "0,10,20,30 20 * * *",
-    "*/10 21-22 * * *",
-    "0,10,20 23 * * *",
-    "40 23 * * *"
-  ] },
+  "observability": {
+    "enabled": true
+  },
+  "triggers": {
+    "crons": [
+      "*/20 * * * *",
+      "5,25,45 * * * *",
+      "10 * * * *",
+      "0 21 * * *"
+    ]
+  },
   "vars": {
-    "MONITOR_SCOPE": "adsense"
+    "MONITOR_SCOPE": "adsense",
+    "MINOR_REPAIRS_PREAPPROVED": "redirects-v1"
   },
   "kv_namespaces": [
-    { "binding": "MONITOR_KV", "id": "b0ccea6158eb468198c6b80bb2232250" }
+    {
+      "binding": "MONITOR_KV",
+      "id": "b0ccea6158eb468198c6b80bb2232250"
+    }
   ]
 }

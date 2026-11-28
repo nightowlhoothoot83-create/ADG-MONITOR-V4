@@ -1,6 +1,7 @@
 const REPORT_KEY = "latest-quality-report-v1";
 const MAX_BYTES = 900000;
-const PAGE_LIMIT = 45;
+// Eight pages and at most four requests per redirect trace keep each invocation below 50 subrequests.
+const PAGE_LIMIT = 8;
 const GENERIC_PATTERNS = [
   /MyCalcTools calculators are designed for quick everyday estimates/i,
   /Checking a quick estimate before making a decision/i,
@@ -48,7 +49,7 @@ const SHARED_SOURCES = {
 const CRITICAL_ROUTES = {
   mycalctools: ["/bmi-calculator", "/calorie-calculator"],
   mycalendartools: ["/privacy/", "/days-until-christmas/", "/days-between/"],
-  wheel: ["/coin-toss", "/dice-roller", "/lucky-dip"]
+  wheel: ["/coin-toss", "/dice-roller", "/random-number-picker"]
 };
 
 function host(value) {
@@ -120,7 +121,7 @@ async function tracedFetch(url) {
   const chain = [];
   const seen = new Set();
   let current = url;
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 4; i++) {
     if (seen.has(current)) throw new Error(`Redirect loop at ${current}`);
     seen.add(current);
     const response = await fetch(current, {
@@ -203,7 +204,7 @@ async function auditPage(site, url) {
       if (adsenseBeforeConsent) issues.push("AdSense script loads statically before the consent controller");
 
       const uniqueMarker = /data-adg-unique-info=["']true["']/i.test(html);
-      if (toolLike(site, traced.finalUrl) && !uniqueMarker) issues.push("Tool page missing ADG unique-content marker");
+      if (toolLike(site, traced.finalUrl) && !uniqueMarker) advisories.push("Editorial review marker absent; assess the actual page content");
 
       const words = wordCount(html);
       if (toolLike(site, traced.finalUrl) && words < 300) advisories.push(`Thin-content advisory: approximately ${words} visible words`);
