@@ -24,8 +24,29 @@ function count(html, pattern) {
   return [...html.matchAll(pattern)].length;
 }
 
+// Cloudflare randomises the XOR key in protected email markup on each response.
+// Restore the actual address for comparison, rather than ignoring email changes.
+export function normalizeContentForSignature(html) {
+  const decode = value => {
+    if (!/^(?:[0-9a-f]{2}){2,}$/i.test(value)) return null;
+    const key = parseInt(value.slice(0, 2), 16);
+    try {
+      const address = new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(value.slice(2).match(/../g), pair => parseInt(pair, 16) ^ key));
+      return /^[^\s<>"'&]+@[^\s<>"'&]+$/.test(address) ? address : null;
+    } catch { return null; }
+  };
+  return html
+    .replace(/(<a\b[^>]*\bhref=)(["'])\/cdn-cgi\/l\/email-protection#([0-9a-f]+)\2/gi, (whole, prefix, quote, encoded) => {
+      const address = decode(encoded);
+      return address ? `${prefix}${quote}mailto:${address}${quote}` : whole;
+    })
+    .replace(/<span\b(?=[^>]*\bclass=["']__cf_email__["'])[^>]*\bdata-cfemail=["']([0-9a-f]+)["'][^>]*>\[email(?:&#160;|&nbsp;|\u00a0| )protected\]<\/span>/gi, (whole, encoded) => decode(encoded) || whole)
+    .replace(/<script\s+data-cfasync=["']false["']\s+src=["']\/cdn-cgi\/scripts\/[a-z0-9]+\/cloudflare-static\/email-decode\.min\.js["']\s*><\/script>/gi, '')
+    .replace(/\r\n/g, "\n").replace(/[ \t]+/g, " ").trim();
+}
+
 async function structuralSignature(html) {
-  const normalized = html.replace(/\r\n/g, "\n").replace(/[ \t]+/g, " ").trim();
+  const normalized = normalizeContentForSignature(html);
   return {
     content_sha256: await sha256(normalized),
     h1_count: count(html, /<h1\b/gi),

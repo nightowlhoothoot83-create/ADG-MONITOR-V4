@@ -29,3 +29,9 @@ Monitor diagnostics describe technical observations, not a Google approval decis
 - AdSense account inspection confirmed exactly these three domains. Each still shows its previous Low-value content rejection and Ads.txt Not found label. Site ownership verification shows the correct publisher identity. All three live ads.txt files return plain text with the exact required entry. The site-detail screen did not expose a Check for updates button.
 - Privacy and messaging lists a separate published European regulations message assigned to each of the three domains. This verifies account publication, not delivery from every visitor location.
 - Review was not requested in AdSense. Google's evaluation of unique value, sustained user interest and approval remains independent of the monitor checks.
+
+## Follow-up: false email-protection regression
+
+A later scan flagged content hashes on MyCalcTools About, Contact, Privacy and Terms. Cloudflare email protection randomises the encoded address keys between responses and injects its decoder script. The reviewed repository source and new live responses have identical content after decoding that transport markup. All endpoint and structural checks remained passing.
+
+The monitor now restores the actual email address before hashing and removes only the recognised injected email decoder tag. It still detects changed addresses, page text, styles and application scripts; malformed encoding remains visible. Three new tests cover these cases (39 total passing). Only the four independently verified page hashes are migrated to the stable representation, with the prior hashes recorded. Other baseline entries and approval timestamps are preserved. No site content, style, font or colour changes are involved.
