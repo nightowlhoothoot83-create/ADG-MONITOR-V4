@@ -36,6 +36,7 @@ export function normalizeContentForSignature(html) {
     } catch { return null; }
   };
   return html
+    .replace(/<a\b(?=[^>]*\bhref=["']\/cdn-cgi\/l\/email-protection["'])(?=[^>]*\bclass=["']__cf_email__["'])[^>]*\bdata-cfemail=["']([0-9a-f]+)["'][^>]*>\[email(?:&#160;|&nbsp;|\u00a0| )protected\]<\/a>/gi, (whole, encoded) => decode(encoded) || whole)
     .replace(/(<a\b[^>]*\bhref=)(["'])\/cdn-cgi\/l\/email-protection#([0-9a-f]+)\2/gi, (whole, prefix, quote, encoded) => {
       const address = decode(encoded);
       return address ? `${prefix}${quote}mailto:${address}${quote}` : whole;

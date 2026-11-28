@@ -15,3 +15,8 @@ test('malformed encoded addresses and unrelated scripts are not discarded',()=>{
  const html='<span class="__cf_email__" data-cfemail="zz">[email&#160;protected]</span><script src="/cdn-cgi/other.js"></script>';
  assert.equal(normalize(html),html);
 });
+test('Cloudflare links wrapping a plain email restore plain text without hiding address changes',()=>{
+ const protectedText=email=>`Contact <a href="/cdn-cgi/l/email-protection" class="__cf_email__" data-cfemail="${encode(email,45)}">[email&#160;protected]</a>.`;
+ assert.equal(normalize(protectedText(address)),`Contact ${address}.`);
+ assert.notEqual(normalize(protectedText('changed@example.com')),`Contact ${address}.`);
+});
