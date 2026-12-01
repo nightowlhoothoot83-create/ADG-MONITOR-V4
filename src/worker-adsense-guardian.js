@@ -7,7 +7,7 @@ import { latestIndexing } from "./indexing.js";
 import { runSiteGuardian, latestSiteGuardian } from "./site-guardian.js";
 import { scopeMonitorEnv } from "./scoped-kv.js";
 
-const INDEXING_CRONS = new Set(["*/10 21-22 * * *", "0,10,20 23 * * *", "0 21 * * *"]);
+const INDEXING_CRONS = new Set(["*/10 21-22 * * *", "0,10,20 23 * * *", "0 21 * * *", "15 * * * *"]);
 const REPAIR_CRONS = new Set(["0 23 * * *", "40 23 * * *"]);
 const REPAIR_PATHS = new Set(["/repair/run"]);
 const HEALTH_CRON="*/20 * * * *";
@@ -217,6 +217,6 @@ export default {
       const state = await takeIndexingRun(scoped, "scheduled");
       if (!state.allowed) return;
     }
-    return worker.scheduled(event, scoped, ctx);
+    return worker.scheduled(INDEXING_CRONS.has(event.cron) ? { ...event, cron: "0 21 * * *" } : event, scoped, ctx);
   }
 };
