@@ -81,6 +81,7 @@ async function checkHomepage(site) {
     });
     const html = (await response.text()).slice(0, 1_000_000);
     return {
+      http: response.status,
       homepage_http_200: response.ok,
       correct_domain: new URL(response.url).hostname === new URL(site.url).hostname,
       title: /<title>[\s\S]+?<\/title>/i.test(html),
@@ -132,7 +133,7 @@ async function checkRedirectPolicy(site) {
     try {
       const response = await fetch(requested, { redirect: "follow", headers: { "User-Agent": "ADG-Monitor-v4-Redirects/1.1", "Cache-Control": "no-cache" } });
       const final = new URL(response.url);
-      return { requested, final_url: response.url, passed: response.ok && final.protocol === "https:" && final.hostname === expected.hostname && final.pathname === "/" };
+      return { requested, http: response.status, final_url: response.url, passed: response.ok && final.protocol === "https:" && final.hostname === expected.hostname && final.pathname === "/" };
     } catch (error) { return { requested, passed: false, error: error.message }; }
   }));
   return { http_to_https: results[0].passed, www_to_non_www: results[1].passed, details: results };
@@ -199,6 +200,7 @@ export function qualityManifestForSite(report, siteId, now = Date.now()) {
     pages: Object.fromEntries(pages.map(page => [normalizedUrl(page.url), {
       final_url: normalizedUrl(page.final_url || page.url),
       canonical: page.canonical ? normalizedUrl(page.canonical) : null,
+      audited_at: page.audited_at,
       word_count: page.word_count,
       ...page.signature
     }]))
@@ -231,7 +233,42 @@ export function compareQualityManifests(baseline, current) {
   return failures;
 }
 
+// Keep all differences visible. Only observed losses enter the confirmation streak.
+export function classifyChanges(baseline, current, changes, snapshot) {
+  const unavailable = snapshot.homepage.error || snapshot.redirects.details.some(x => x.error || x.http === 429 || x.http >= 500)
+    || Object.values(snapshot.endpoints).some(x => x.error || x.http === 429 || x.http >= 500)
+    || snapshot.homepage.http === 429 || snapshot.homepage.http >= 500;
+  const material = [], comparisons = [];
+  for (const change of changes) {
+    const match = /^quality\.([^:]+):(.+)$/.exec(change);
+    if (!match) {
+      const [group, name] = change.split(".");
+      const result = group === "homepage" ? snapshot.homepage
+        : group === "endpoint" ? snapshot.endpoints[name]
+        : snapshot.redirects.details[name === "http_to_https" ? 0 : 1];
+      if (result && !result.error && result.http !== 429 && !(result.http >= 500)) material.push(change);
+      continue;
+    }
+    const [, kind, key] = match;
+    if (kind === "manifest_unavailable") continue;
+    const asset = kind.startsWith("asset_");
+    const collection = asset ? "assets" : "pages";
+    const field = kind.replace(/^asset_/, "").replace(/^word_count_reduced$/, "word_count");
+    const value = manifest => {
+      const item = manifest?.[collection]?.[key];
+      return /^(page_)?(added|removed)$/.test(field) ? Boolean(item) : item?.[field] ?? null;
+    };
+    const before = value(baseline), after = value(current);
+    comparisons.push({ change, before, after });
+    if (["footer_count", "h1_count", "form_control_count"].includes(kind)
+        && before > 0 && after === 0) material.push(change);
+  }
+  return { unavailable: Boolean(unavailable), material, comparisons };
+}
+
 export function nextRegressionState(previous = {}, regressedChecks = [], now = new Date().toISOString()) {
+  const repeated = regressedChecks.some(check => previous.regressed_checks?.includes(check));
+  if (!repeated) previous = {};
   const consecutiveFailures = regressedChecks.length ? (previous.consecutive_failures || 0) + 1 : 0;
   return {
     consecutive_failures: consecutiveFailures,
@@ -287,6 +324,21 @@ export async function auditRegressions(env, sites) {
     const qualityRegressions = compareQualityManifests(baselineSite?.quality_manifest, currentQuality);
     const regressedChecks = [...endpointRegressions, ...qualityRegressions];
     const previous = previousState.sites?.[site.id] || {};
+    const { unavailable, material, comparisons } = classifyChanges(baselineManifest, currentQuality, regressedChecks, current);
+    const prior = previous.material_checks && previous.baseline_saved_at === (baselineManifest?.generated_at || baseline.updated_at || null)
+      ? { ...previous, regressed_checks: previous.material_checks } : {};
+    // Rotations reuse page signatures. A second read is not a second observation.
+    const observations = Object.fromEntries(material.map(check => [
+      check, check.startsWith("quality.") ? currentQuality.pages[check.slice(check.indexOf(":") + 1)].audited_at : current.checked_at
+    ]));
+    const streaks = {};
+    for (const check of material) {
+      const last = prior.streaks?.[check];
+      streaks[check] = last && Date.parse(observations[check]) <= Date.parse(prior.observations[check])
+        ? last : nextRegressionState(last, [check], now);
+    }
+    const streak = Object.values(streaks).sort((a, b) => b.consecutive_failures - a.consecutive_failures)[0]
+      || nextRegressionState({}, [], now);
     const state = {
       baseline_available: baselineAvailable,
       baseline_saved_at: baselineSite?.quality_manifest?.generated_at || baseline.updated_at || null,
@@ -294,7 +346,12 @@ export async function auditRegressions(env, sites) {
       baseline_complete: baselineComplete,
       coverage_complete: currentQuality.eligible,
       coverage_issue: currentQuality.eligible ? null : currentQuality.reason,
-      ...nextRegressionState(previous, regressedChecks, now),
+      ...streak,
+      streaks,
+      observations,
+      material_checks: material,
+      regressed_checks: regressedChecks,
+      comparisons,
       endpoint_regressions: endpointRegressions,
       quality_regressions: qualityRegressions
     };
@@ -302,17 +359,18 @@ export async function auditRegressions(env, sites) {
 
     const healthyNow = allCriticalPassed(current);
 
-    const status = state.confirmed
-      ? "regression_confirmed"
-      : regressedChecks.length
-        ? "recheck_required"
-        : !healthyNow
-          ? "site_check_failed"
-          : !baselineComplete
-            ? "baseline_pending"
-            : !currentQuality.eligible
-              ? "monitoring_incomplete"
-              : "clean";
+    let status = "clean";
+    if (state.confirmed) status = "regression_confirmed";
+    else if (material.length) status = "recheck_required";
+    else if (unavailable) status = "verification_unavailable";
+    else if (!healthyNow) status = "site_check_failed";
+    else if (!baselineComplete) status = "baseline_pending";
+    else if (!currentQuality.eligible) status = "monitoring_incomplete";
+    else if (regressedChecks.length) {
+      status = regressedChecks.every(change => change.startsWith("quality.asset_byte_length:")
+        && !regressedChecks.includes(change.replace("asset_byte_length", "asset_content_sha256")))
+        ? "harmless_change" : "review_required";
+    }
     refreshed.push({ ...current, regression: state, status });
   }
 
@@ -322,7 +380,7 @@ export async function auditRegressions(env, sites) {
     run_at: now,
     checked_sites: targets.map(site => site.id),
     request_budget: "One complete site snapshot per Worker invocation; three-site report is merged across rotations",
-    policy: "User-approved known-good baseline only; healthy scans never replace it automatically; regressions require two consecutive failures for confirmation",
+    policy: "User-approved known-good baseline only; healthy scans never replace it automatically; only repeated material losses confirm a regression",
     sites: mergedSites,
     confirmed_count: mergedSites.filter(site => site.regression?.confirmed).length,
     recheck_count: mergedSites.filter(site => site.status === "recheck_required").length,

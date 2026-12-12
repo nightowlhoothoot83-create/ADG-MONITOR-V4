@@ -128,3 +128,37 @@ test("regressions require two consecutive failures and clear after recovery", ()
   assert.equal(recovered.first_failed_at, null);
 });
 
+
+test("approved snapshot, size-only change, editorial review, independent loss and recovery", async t => {
+  mockSiteFetch(t);
+  const env = memoryEnv();
+  const sites = [{ id: "calendar", url: "https://example.test" }];
+  const item = page("https://example.test/", { audited_at: new Date(Date.now() - 60000).toISOString() });
+  const quality = report([item]);
+  quality.run_at = item.audited_at;
+  const save = () => env.MONITOR_KV.put("latest-quality-report-v1", JSON.stringify(quality));
+  const scan = async () => {
+    await save();
+    return (await auditRegressions(env, sites)).sites[0];
+  };
+  await save();
+  assert.equal((await resetRegressionBaseline(env, sites)).status, "baseline_saved");
+  const approved = await env.MONITOR_KV.get("anti-regression-baseline-v1");
+  assert.equal((await scan()).status, "clean");
+  quality.sites[0].shared_assets[0].byte_length++;
+  assert.equal((await scan()).status, "harmless_change");
+  item.signature.heading_count--;
+  item.signature.content_sha256 = "edited";
+  item.word_count--;
+  for (let i = 0; i < 3; i++) assert.equal((await scan()).status, "review_required");
+  item.signature.footer_count = 0;
+  assert.equal((await scan()).status, "recheck_required");
+  assert.equal((await scan()).status, "recheck_required");
+  item.audited_at = new Date().toISOString();
+  assert.equal((await scan()).status, "regression_confirmed");
+  item.signature.footer_count = 1;
+  assert.equal((await scan()).regression.consecutive_failures, 0);
+  assert.equal(await env.MONITOR_KV.get("anti-regression-baseline-v1"), approved);
+  globalThis.fetch.mock.mockImplementation(async () => { throw new Error("temporary DNS failure"); });
+  for (let i = 0; i < 2; i++) assert.equal((await scan()).status, "verification_unavailable");
+});
