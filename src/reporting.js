@@ -23,6 +23,9 @@ export function regressionPresentation(site = {}, now = Date.now()) {
     return { tone: "waiting", label: "Check overdue", protected: false,
       message: "This site's regression check is missing or older than 90 minutes. Its last result is not current protection." };
   }
+  if (site.status === "verification_unavailable") return { tone: "waiting", label: "Verification unavailable", protected: false, message: "An endpoint could not be verified. Check the request results before drawing conclusions." };
+  if (site.status === "review_required") return { tone: "waiting", label: "Review required", protected: false, message: "Compare changes with the approved release. Differences alone do not establish lost functionality." };
+  if (site.status === "harmless_change") return { tone: "healthy", label: "Size change only", protected: true, message: "Asset length changed with an unchanged signature." };
   if (site.status === "regression_confirmed") return { tone: "error", label: "Confirmed regression", protected: false, message: "A change failed consecutive baseline comparisons." };
   if (site.status === "recheck_required") return { tone: "waiting", label: "Recheck pending", protected: false, message: "A baseline comparison failed and needs confirmation." };
   if (site.status === "site_check_failed") return { tone: "error", label: "Site check failed", protected: false, message: "One or more current critical site checks failed." };

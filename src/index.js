@@ -60,7 +60,11 @@ function card(item) {
 
 function regressionCard(site) {
   const { tone, label, message } = regressionPresentation(site);
-  const failures = site.regression?.regressed_checks || [];
+  const differences = new Map((site.regression?.comparisons || []).map(item => [item.change, item]));
+  const failures = (site.regression?.regressed_checks || []).map(change => {
+    const detail = differences.get(change);
+    return detail ? `${change} (${detail.before} → ${detail.after})` : change;
+  });
   const savedAt = site.regression?.baseline_saved_at;
   return `<article class="card ${tone}">
     <div class="card-head"><div><h3>${escapeHtml(site.name)}</h3><p class="message">Known-good baseline comparison</p></div><span class="status">${label}</span></div>
